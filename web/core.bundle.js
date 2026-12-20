@@ -26,7 +26,7 @@ const MODELS = [
 
 const ACCESSORY_RE = W(String.raw`etui|case|szk[łl]o|folia|[łl]adowark${ANY}|kabel|obudow${ANY}|plecki|pokrowiec|atrapa|uchwyt|airpods|apple watch|ipad|macbook|imac|wy[sś]wietlacz do|ekran do|bateria do|p[łl]yta g[łl]${ANY}|klapka|tylna szyba do|naklejk${ANY}|magsafe|powerbank|stacja|g[łl]o[sś]nik|s[łl]uchawk${ANY}|pude[łl]ko po|karton po`);
 const STARTS_ACC = /^\s*(etui|case|szk[łl]o|folia|[łl]adowark|kabel|obudow|plecki|pokrowiec|atrapa|uchwyt|airpods|apple watch|ipad|macbook|pude[łl]ko|karton|wy[sś]wietlacz|ekran|bateria|p[łl]yta|aparat|ta[śs]ma)/i;
-const BROKEN_RE = /(uszkodzon|zepsut|na cz[eę][sś]ci|zbit|p[eę]kni[eę]t|p[eę]k[łl]|rozbit|icloud\s*lock|blokad\w*\s*icloud|zablokowan|nie dzia[łl]a|nie w[łl][aą]cza|bootloop|niesprawn|do naprawy|face ?id nie|bez face ?id|brak face ?id|zalan|zielon\w* (lini|pas)|pask\w* na ekran|martwe piksel)/i;
+const BROKEN_RE = /(piese|dezmembr|repara[tț]ii|uszkodzon|zepsut|na cz[eę][sś]ci|zbit|p[eę]kni[eę]t|p[eę]k[łl]|rozbit|icloud\s*lock|blokad\w*\s*icloud|zablokowan|nie dzia[łl]a|nie w[łl][aą]cza|bootloop|niesprawn|do naprawy|face ?id nie|bez face ?id|brak face ?id|zalan|zielon\w* (lini|pas)|pask\w* na ekran|martwe piksel)/i;
 const WANTED_RE = W(String.raw`kupi[eę]|skup${ANY}|zamieni[eę] na|poszukuj${ANY}`);
 const NEW_RE = W(String.raw`nowy|nowe|zaplombowan${ANY}|nieu[żz]ywan${ANY}|nieaktywowan${ANY}|sealed|new`);
 const REFURB_RE = /(odnowion|refurb|outlet)/i;
@@ -109,6 +109,9 @@ function storageLabel(gb) {
   return gb >= 1024 ? `${gb / 1024}TB` : `${gb}GB`;
 }
 
+// Etui/akcesoria w innych językach i marki etui — zawsze akcesorium (Vinted pokazuje też oferty z innych krajów)
+const ALWAYS_ACC_RE = W(String.raw`hus[aă]|d[eė]klas|kryt|obal|telefontok|ovitek|h[uü]lle|coque|funda|cover|bumper|burga|rimowa|magbak|quad ?lock|mobilfox|telesin|techwoven|carbon conceptz|spigen|otterbox|pitaka|uag|grip|mount|portfel|wallet`);
+
 // Klasyfikacja ogłoszenia. strict=true dla źródeł bez kategorii (Vinted).
 function classify({ title, description = '', modelHint, storageHint, condHint, price, strict }) {
   const desc = description || '';
@@ -122,6 +125,7 @@ function classify({ title, description = '', modelHint, storageHint, condHint, p
   if (strict && ACCESSORY_RE.test(title) && (startsAcc || price == null || price < 300)) flags.push('accessory');
   if (!strict && startsAcc && (price == null || price < 400)) flags.push('accessory');
   if (price != null && price < 60) flags.push('accessory');
+  if (ALWAYS_ACC_RE.test(title) && !flags.includes('accessory')) flags.push('accessory');
   if (isOldModel(model)) flags.push('old');
   let cond = condHint || null;
   if (!cond) cond = NEW_RE.test(title) && !/jak nowy|jak nówka|jak nowka/i.test(title) ? 'new' : 'used';
@@ -262,7 +266,7 @@ const PART_LABEL = {
 };
 
 // Rzeczy, których nie da się sensownie naprawić -> "na części"
-const PARTS_ONLY = /(icloud\s*lock|blokad\w* (aktywacji|icloud)|zablokowan\w* (na )?(icloud|konto|apple)|icloud\s+zablokowan|konto apple|nie w[łl][aą]cza|nie odpala|martwy|brak obrazu|zalan|po zalaniu|wod[aą]|bootloop|p[eę]tla|na cz[eę][sś]ci|p[łl]yta (g[łl][oó]wna )?(uszkodz|spalon)|bez p[łl]yty|kradzion|blacklist|czarn\w+ li[sś]c)/i;
+const PARTS_ONLY = /(icloud\s*lock|blokad\w* (aktywacji|icloud)|zablokowan\w* (na )?(icloud|konto|apple)|icloud\s+zablokowan|konto apple|nie w[łl][aą]cza|nie odpala|martwy|brak obrazu|zalan|po zalaniu|wod[aą]|bootloop|p[eę]tla|piese|dezmembr|na cz[eę][sś]ci|p[łl]yta (g[łl][oó]wna )?(uszkodz|spalon)|bez p[łl]yty|kradzion|blacklist|czarn\w+ li[sś]c)/i;
 const { NEG_BEFORE } = require('./parse');
 const NEG = NEG_BEFORE;
 
@@ -790,7 +794,9 @@ function annotate(listing, ctx, s) {
   }
   const kindOk = kind === 'resell' || (s.showRepair && (kind === 'repair' || kind === 'faceid')) || (s.showParts && kind === 'parts');
   out.minProfitNeeded = Math.round(Math.min(s.minProfit, Math.max(40, 0.2 * listing.price)));
-  out.deal = out.profit != null && out.profit >= out.minProfitNeeded && out.scam.level !== 'scam' && (out.marketN || out.partsN || 0) >= (kind === 'parts' ? 3 : 5) && kindOk;
+  // Sprawny telefon za mniej niż 30% wartości to prawie zawsze etui, część albo oszustwo
+  out.tooCheap = out.kind === 'resell' && out.fair > 0 && listing.price < 0.3 * out.fair;
+  out.deal = !out.tooCheap && out.profit != null && out.profit >= out.minProfitNeeded && out.scam.level !== 'scam' && (out.marketN || out.partsN || 0) >= (kind === 'parts' ? 3 : 5) && kindOk;
   out.verdict = verdict(out, s);
   return out;
 }

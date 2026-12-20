@@ -319,7 +319,9 @@ function annotate(listing, ctx, s) {
   }
   const kindOk = kind === 'resell' || (s.showRepair && (kind === 'repair' || kind === 'faceid')) || (s.showParts && kind === 'parts');
   out.minProfitNeeded = Math.round(Math.min(s.minProfit, Math.max(40, 0.2 * listing.price)));
-  out.deal = out.profit != null && out.profit >= out.minProfitNeeded && out.scam.level !== 'scam' && (out.marketN || out.partsN || 0) >= (kind === 'parts' ? 3 : 5) && kindOk;
+  // Sprawny telefon za mniej niż 30% wartości to prawie zawsze etui, część albo oszustwo
+  out.tooCheap = out.kind === 'resell' && out.fair > 0 && listing.price < 0.3 * out.fair;
+  out.deal = !out.tooCheap && out.profit != null && out.profit >= out.minProfitNeeded && out.scam.level !== 'scam' && (out.marketN || out.partsN || 0) >= (kind === 'parts' ? 3 : 5) && kindOk;
   out.verdict = verdict(out, s);
   return out;
 }

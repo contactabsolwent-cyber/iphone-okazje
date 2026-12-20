@@ -70,7 +70,7 @@ const PART_LABEL = {
 };
 
 // Rzeczy, których nie da się sensownie naprawić -> "na części"
-const PARTS_ONLY = /(icloud\s*lock|blokad\w* (aktywacji|icloud)|zablokowan\w* (na )?(icloud|konto|apple)|icloud\s+zablokowan|konto apple|nie w[łl][aą]cza|nie odpala|martwy|brak obrazu|zalan|po zalaniu|wod[aą]|bootloop|p[eę]tla|na cz[eę][sś]ci|p[łl]yta (g[łl][oó]wna )?(uszkodz|spalon)|bez p[łl]yty|kradzion|blacklist|czarn\w+ li[sś]c)/i;
+const PARTS_ONLY = /(icloud\s*lock|blokad\w* (aktywacji|icloud)|zablokowan\w* (na )?(icloud|konto|apple)|icloud\s+zablokowan|konto apple|nie w[łl][aą]cza|nie odpala|martwy|brak obrazu|zalan|po zalaniu|wod[aą]|bootloop|p[eę]tla|piese|dezmembr|na cz[eę][sś]ci|p[łl]yta (g[łl][oó]wna )?(uszkodz|spalon)|bez p[łl]yty|kradzion|blacklist|czarn\w+ li[sś]c)/i;
 const { NEG_BEFORE } = require('./parse');
 const NEG = NEG_BEFORE;
 

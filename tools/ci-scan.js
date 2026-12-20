@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { classify } = require('../core/parse');
 const { Engine } = require('../core/engine');
 const { createPlaywrightDrivers } = require('../core/browser-playwright');
 
@@ -46,6 +47,10 @@ async function seedFromPages() {
     .filter((l) => (l.lastSeen || 0) >= cut)
     .map((l) => {
       const o = { ...l, description: (l.description || '').slice(0, 900) };
+      // przelicz flagi aktualnymi regułami (starsze wpisy mogły być sklasyfikowane wcześniej)
+      const keep = (l.flags || []).filter((f) => !['broken', 'accessory', 'wanted', 'old', 'refurb'].includes(f));
+      const c = classify({ title: l.title, description: l.description, price: l.price, condHint: l.cond, modelHint: l.model, strict: l.source === 'vinted' });
+      o.flags = [...new Set([...keep, ...c.flags])];
       delete o.seller;
       delete o.sellerId;
       delete o.favorite;
