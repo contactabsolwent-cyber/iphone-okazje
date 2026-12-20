@@ -8,9 +8,7 @@ const DEFAULT_SETTINGS = {
   vintedPages: 2,
   minProfit: 120, // minimalny zarobek na czysto, żeby uznać za okazję
   budget: null, // "do ilu zł szukam" — ustawiane na ekranie głównym
-  pushOn: false, // powiadomienia ntfy o ultra okazjach (wysyła skaner na GitHubie)
-  pushMax: null, // tylko telefony do tej ceny
-  pushMinProfit: 200, // i z co najmniej takim zarobkiem
+  pushMax: 400, // powiadomienia ntfy: telefony do tej ceny (0 = bez limitu)
   vintedFirst: true, // Vinted na górze listy, OLX drugorzędnie
   showRepair: true, // okazje do naprawy (zbity ekran, bateria…)
   showParts: false, // okazje "na części"
@@ -20,7 +18,12 @@ const DEFAULT_SETTINGS = {
   ...DEFAULT_FEES,
 };
 
-// Temat powiadomień w aplikacji ntfy (ntfy.sh). Konfiguracja leci na temat + '-cfg'.
+// Powiadomienia ntfy (ntfy.sh): skaner wysyła ultra okazję na kanał każdego progu cenowego, który obejmuje jej cenę.
+// Telefon subskrybuje jeden kanał — ten z wybraną kwotą.
+const PUSH_BUCKETS = [300, 400, 500, 700, 1000, 1500, 2500, 0]; // 0 = bez limitu
+const pushTopicFor = (max) => `${NTFY_TOPIC}-${max ? 'do' + max : 'wszystkie'}`;
+// "ultra okazja": sprawdzony sprzedawca, nie podejrzana, zarobek min. 100 zł i 20% ceny
+const isUltra = (l) => l.deal && l.scam?.level === 'ok' && (l.profit ?? 0) >= Math.max(100, 0.2 * l.price);
 const NTFY_TOPIC = 'okazje-73f77b7e9d530dff';
 
-module.exports = { NTFY_TOPIC, DEFAULT_SETTINGS };
+module.exports = { NTFY_TOPIC, PUSH_BUCKETS, pushTopicFor, isUltra, DEFAULT_SETTINGS };

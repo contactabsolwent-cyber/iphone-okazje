@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { classify } = require('../core/parse');
-const { NTFY_TOPIC, DEFAULT_SETTINGS } = require('../core/settings');
+const { DEFAULT_SETTINGS, PUSH_BUCKETS, pushTopicFor, isUltra } = require('../core/settings');
 const { makeContext, buildState } = require('../core/view');
 const { Engine } = require('../core/engine');
 const { createPlaywrightDrivers } = require('../core/browser-playwright');
@@ -13,51 +13,38 @@ const DAY = 86400000;
 const dataDir = path.resolve(process.env.DATA_DIR || '.data');
 fs.mkdirSync(dataDir, { recursive: true });
 
-// Powiadomienia ntfy: tylko nowe ogłoszenia spełniające ustawienia z telefonu, każde raz
+// Powiadomienia ntfy: każda NOWA ultra okazja idzie raz na kanały progów, które obejmują jej cenę
 async function sendPush(engine) {
   const meta = engine.store.data.meta;
-  try {
-    const r = await fetch(`https://ntfy.sh/${NTFY_TOPIC}-cfg/json?poll=1&since=all`);
-    const msgs = (await r.text()).trim().split('\n').filter(Boolean).map((x) => JSON.parse(x)).filter((m) => m.event === 'message');
-    if (msgs.length) meta.pushCfg = JSON.parse(msgs[msgs.length - 1].message);
-  } catch (e) {
-    console.log('ntfy cfg:', e.message);
-  }
-  const cfg = meta.pushCfg;
-  if (!cfg?.pushOn) return console.log('Powiadomienia wyłączone');
-  const settings = { ...DEFAULT_SETTINGS, ...cfg, budget: null };
   const all = engine.store.all();
   const { market, ctx } = makeContext(all, engine.store.data.snapshots);
-  const st = buildState({ all, market, ctx, settings });
+  const st = buildState({ all, market, ctx, settings: { ...DEFAULT_SETTINGS, budget: null } });
   const sent = new Set(meta.pushed || []);
-  const fresh = Date.now() - 2 * 3600 * 1000; // nie wysyłaj starych przy pierwszym włączeniu
-  const hits = st.listings
-    .filter((l) => l.deal && l.scam?.level === 'ok' && !sent.has(l.id) && (l.firstSeen || 0) >= fresh)
-    .filter((l) => (!cfg.pushMax || l.price <= cfg.pushMax) && (l.profit ?? 0) >= (cfg.pushMinProfit || 0))
-    .sort((a, b) => b.profit - a.profit);
-  for (const l of hits) sent.add(l.id); // także te ponad limit — żeby nie spamowały później
-  for (const l of hits.slice(0, 5)) {
+  const fresh = Date.now() - 2 * 3600 * 1000;
+  const hits = st.listings.filter((l) => isUltra(l) && !sent.has(l.id) && (l.firstSeen || 0) >= fresh).sort((a, b) => b.profit - a.profit);
+  for (const l of hits) sent.add(l.id);
+  let n = 0;
+  const perTopic = {}; // max 3 powiadomienia na kanał w jednym skanie
+  for (const l of hits) {
     const src = l.source === 'vinted' ? 'Vinted' : 'OLX';
-    const body = {
-      topic: NTFY_TOPIC,
-      title: `🔥 ${l.price} zł → +${l.profit} zł na czysto`,
-      message: `${l.title}\n${[l.model, l.storage ? l.storage + ' GB' : '', l.battery ? '🔋' + l.battery + '%' : ''].filter(Boolean).join(' · ')} · ${src}`,
-      click: l.url,
-      tags: [l.source === 'vinted' ? 'green_circle' : 'orange_circle'],
-      priority: (l.verdict?.score ?? 0) >= 85 ? 5 : 4,
-      actions: [{ action: 'view', label: 'Otwórz ogłoszenie', url: l.url }],
-    };
-    try {
-      await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify(body) });
-    } catch (e) {
-      console.log('ntfy:', e.message);
+    for (const max of PUSH_BUCKETS.filter((m) => (!m || l.price <= m) && (perTopic[m] || 0) < 3)) {
+      perTopic[max] = (perTopic[max] || 0) + 1;
+      const body = {
+        topic: pushTopicFor(max),
+        title: `🔥 ${l.price} zł → +${l.profit} zł na czysto`,
+        message: `${l.title}\n${[l.model, l.storage ? l.storage + ' GB' : '', l.battery ? '🔋' + l.battery + '%' : ''].filter(Boolean).join(' · ')} · ${src}`,
+        click: l.url,
+        tags: [l.source === 'vinted' ? 'green_circle' : 'orange_circle'],
+        priority: (l.verdict?.score ?? 0) >= 85 ? 5 : 4,
+        actions: [{ action: 'view', label: 'Otwórz ogłoszenie', url: l.url }],
+      };
+      const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify(body) }).catch((e) => ({ ok: false, status: e.message }));
+      if (r.ok) n++;
+      else console.log('ntfy:', r.status);
     }
   }
-  if (hits.length > 5) {
-    await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: NTFY_TOPIC, title: `+${hits.length - 5} kolejnych okazji`, message: 'Otwórz aplikację, żeby zobaczyć wszystkie.', click: process.env.PAGES_URL || undefined }) }).catch(() => {});
-  }
   meta.pushed = [...sent].slice(-3000);
-  console.log('Powiadomienia wysłane:', Math.min(hits.length, 5), 'z', hits.length);
+  console.log('Ultra okazje:', hits.length, '· wysłane powiadomienia:', n);
 }
 
 async function seedFromPages() {

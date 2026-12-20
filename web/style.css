@@ -323,3 +323,5 @@ details.adv summary::-webkit-details-marker { display: none; }
 .app-btn.olx { background: var(--olx); color: #2a1300; border-color: transparent; }
 
 .topic { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--text, #fff); background: rgba(255,255,255,.08); padding: 2px 6px; border-radius: 6px; user-select: all; word-break: break-all; }
+.seg[data-seg="pushMax"] { flex-wrap: wrap; margin: 4px 0 10px; }
+.seg[data-seg="pushMax"] button { flex: 1 0 22%; }
