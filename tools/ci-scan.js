@@ -68,11 +68,18 @@ async function seedFromPages() {
   const drivers = await createPlaywrightDrivers(fs.mkdtempSync(path.join(os.tmpdir(), 'okazje-')));
   const engine = new Engine({ dataDir, drivers });
   const meta = engine.store.data.meta;
-  const kind = process.env.SCAN_KIND || (Date.now() - (meta.deepAt || 0) > DAY ? 'deep' : 'quick');
+  const pushTest = process.env.SCAN_KIND === 'pushtest';
+  const kind = (!pushTest && process.env.SCAN_KIND) || (Date.now() - (meta.deepAt || 0) > DAY ? 'deep' : 'quick');
   console.log('Skan:', kind);
   engine.on('status', (s) => s.text && console.log('·', s.text));
   const res = await engine.runScan(kind);
   console.log('Wynik:', JSON.stringify(res), 'błędy:', JSON.stringify(engine.errors));
+  if (pushTest) {
+    for (const max of PUSH_BUCKETS) {
+      const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: pushTopicFor(max), title: '✅ Test z serwera GitHub', message: 'Tak przyjdzie alert o okazji (wysłane ze skanera).', priority: 4, click: process.env.PAGES_URL || undefined }) }).catch((e) => ({ status: e.message }));
+      console.log('test', pushTopicFor(max).split('-').pop(), r.status);
+    }
+  }
   await sendPush(engine).catch((e) => console.log('push:', e.message));
   engine.shutdown();
   await drivers?.close?.().catch(() => {});
