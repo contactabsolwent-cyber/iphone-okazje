@@ -186,9 +186,38 @@ function saveSettings(patch, quiet) {
   saveTimer = setTimeout(async () => {
     try {
       await api.post('/api/settings', S.settings);
+      if (Object.keys(patch).some((k) => k.startsWith('push')) || S.settings.pushOn) publishPushCfg();
       if (!quiet) toast('Zapisano ✓', 1200);
     } catch {}
   }, 450);
+}
+
+// ================= powiadomienia ntfy =================
+const NTFY = 'https://ntfy.sh/';
+function pushTopic() {
+  return window.Core?.NTFY_TOPIC;
+}
+// skaner na GitHubie czyta stąd Twoje ustawienia powiadomień
+async function publishPushCfg() {
+  if (!STATIC || !pushTopic()) return;
+  const s = S?.settings || local.settings;
+  const cfg = {};
+  for (const k of Object.keys(window.Core.DEFAULT_SETTINGS)) cfg[k] = s[k];
+  cfg.at = Date.now();
+  try {
+    await fetch(NTFY + pushTopic() + '-cfg', { method: 'POST', body: JSON.stringify(cfg) });
+  } catch {}
+}
+async function pushTest() {
+  try {
+    await fetch(NTFY, {
+      method: 'POST',
+      body: JSON.stringify({ topic: pushTopic(), title: '✅ Powiadomienia działają', message: 'Tak będzie wyglądać alert o ultra okazji.', tags: ['iphone'], priority: 4 }),
+    });
+    toast('Wysłano test — sprawdź telefon', 2500);
+  } catch {
+    toast('Nie udało się wysłać testu', 2500);
+  }
 }
 
 // ================= filtry i lista =================
@@ -611,6 +640,20 @@ function renderSettings() {
       ${sw('showRepair', '🔧 Okazje do naprawy', 'zbity ekran, bateria, tył — z kosztem naprawy')}
       ${sw('showParts', '🧩 Okazje na części', 'iCloud, zalane, niewłączające się')}
     </div>
+    ${
+      STATIC
+        ? `<div class="group"><h4>📲 Powiadomienia na telefon</h4>
+      ${sw('pushOn', 'Alarm o ultra okazjach', 'przychodzi nawet gdy aplikacja jest zamknięta, najpóźniej ~15 min po wystawieniu')}
+      <div class="srow"><span>Telefony do (zł)<small>puste = bez limitu</small></span>${num('pushMax', 50)}</div>
+      <div class="srow"><span>Minimalny zarobek na czysto (zł)</span>${num('pushMinProfit', 10)}</div>
+      <details class="adv" ${s.pushOn ? '' : 'open'}><summary>Jak włączyć (jednorazowo, 1 min) ▾</summary>
+        <div class="srow"><span>1. Zainstaluj darmową aplikację <b>ntfy</b><small>bez konta i bez płatności</small></span><a class="btn" href="${/Android/i.test(navigator.userAgent) ? 'https://play.google.com/store/apps/details?id=io.heckel.ntfy' : 'https://apps.apple.com/app/ntfy/id1625396347'}" target="_blank" rel="noopener">Pobierz</a></div>
+        <div class="srow"><span>2. W ntfy stuknij <b>+</b> i wpisz temat:<small><code class="topic">${esc(pushTopic() || '')}</code></small></span><button class="btn" data-act="copyTopic">Kopiuj</button></div>
+        <div class="srow"><span>3. Włącz „Alarm o ultra okazjach” powyżej i sprawdź</span><button class="btn" data-act="pushTest">Wyślij test</button></div>
+      </details>
+    </div>`
+        : ''
+    }
     <div class="group"><h4>Gdzie odsprzedajesz</h4>
       <div class="srow"><span>Sprzedaż</span>${seg('sellOn', [['vinted', 'Vinted'], ['olx', 'OLX'], ['local', 'Lokalnie']])}</div>
       <div class="srow"><span>Kupując na OLX</span>${seg('olxBuyMode', [['ship', 'Przesyłka OLX'], ['pickup', 'Odbiór osobisty']])}</div>
@@ -798,6 +841,16 @@ async function onAct(act, el) {
       return contact('offer');
     case 'sendMsg':
       return contact('message');
+    case 'copyTopic':
+      try {
+        await navigator.clipboard.writeText(pushTopic());
+        toast('Skopiowano temat ✓', 1500);
+      } catch {
+        toast(pushTopic(), 4000);
+      }
+      return;
+    case 'pushTest':
+      return pushTest();
     case 'deep':
       await api.post('/api/scan', { kind: 'deep' });
       return toast('Skanuję cały rynek — to potrwa kilka minut', 3000);
@@ -1044,6 +1097,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
 // ================= start =================
 (async function start() {
   if (STATIC) local.init();
+  if (STATIC && local.settings.pushOn) setTimeout(publishPushCfg, 3000);
   setView(ui.view);
   renderAll(); // natychmiast z pamięci
   try {
