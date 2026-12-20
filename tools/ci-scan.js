@@ -29,15 +29,13 @@ async function sendPush(engine) {
     const src = l.source === 'vinted' ? 'Vinted' : 'OLX';
     for (const max of PUSH_BUCKETS.filter((m) => (!m || l.price <= m) && (perTopic[m] || 0) < 3)) {
       perTopic[max] = (perTopic[max] || 0) + 1;
+      // prosty format (tytuł + treść), taki jak test, który doszedł na iPhone'a; link w treści
       const body = {
         topic: pushTopicFor(max),
-        title: `🔥 ${l.price} zł → +${l.profit} zł na czysto`,
-        message: `${l.title}\n${[l.model, l.storage ? l.storage + ' GB' : '', l.battery ? '🔋' + l.battery + '%' : ''].filter(Boolean).join(' · ')} · ${src}`,
-        click: l.url,
-        tags: [l.source === 'vinted' ? 'green_circle' : 'orange_circle'],
-        priority: (l.verdict?.score ?? 0) >= 85 ? 5 : 4,
-        actions: [{ action: 'view', label: 'Otwórz ogłoszenie', url: l.url }],
+        title: `${l.price} zł → +${l.profit} zł na czysto`,
+        message: `${l.title}\n${[l.model, l.storage ? l.storage + ' GB' : '', l.battery ? 'bateria ' + l.battery + '%' : ''].filter(Boolean).join(' · ')} · ${src}\n${l.url}`,
       };
+
       const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify(body) }).catch((e) => ({ ok: false, status: e.message }));
       if (r.ok) n++;
       else console.log('ntfy:', r.status);
@@ -76,7 +74,7 @@ async function seedFromPages() {
   console.log('Wynik:', JSON.stringify(res), 'błędy:', JSON.stringify(engine.errors));
   if (pushTest) {
     for (const max of PUSH_BUCKETS) {
-      const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: pushTopicFor(max), title: '✅ Test z serwera GitHub', message: 'Tak przyjdzie alert o okazji (wysłane ze skanera).', priority: 4, click: process.env.PAGES_URL || undefined }) }).catch((e) => ({ status: e.message }));
+      const r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: pushTopicFor(max), title: '✅ Test z serwera GitHub', message: 'Tak przyjdzie alert o okazji (wysłane ze skanera).' }) }).catch((e) => ({ status: e.message }));
       console.log('test', pushTopicFor(max).split('-').pop(), r.status);
     }
   }
