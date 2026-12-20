@@ -130,6 +130,18 @@ function computeMarket(listings, snapshots = []) {
   return rows;
 }
 
+// Najtańsza wersja każdego modelu (model|stan) — ostrożna wycena, gdy sprzedający nie podał pamięci
+function computeCheapest(market) {
+  const out = new Map();
+  for (const m of market) {
+    if (m.n < 4) continue;
+    const k = m.model + '|' + m.cond;
+    const cur = out.get(k);
+    if (!cur || m.fair < cur.fair) out.set(k, m);
+  }
+  return out;
+}
+
 // Ceny egzemplarzy "na części" per model (pamięć nie ma tu dużego znaczenia)
 function computeParts(listings) {
   const now = Date.now();
@@ -246,7 +258,7 @@ function verdict(a, s) {
 
 // Pełna ocena ogłoszenia
 function annotate(listing, ctx, s) {
-  const { marketByKey, partsByModel, demandByModel } = ctx;
+  const { marketByKey, partsByModel, demandByModel, cheapestByModel } = ctx;
   const out = { ...listing };
   const broken = (listing.flags || []).includes('broken');
   const damage = assessDamage(listing, s);
@@ -255,7 +267,12 @@ function annotate(listing, ctx, s) {
 
   const usedKey = listing.model && listing.storage ? `${listing.model}|${listing.storage}|used` : null;
   const own = isEligible(listing) ? marketByKey.get(groupKey(listing)) : null;
-  const ref = own && own.n >= 4 ? own : broken && usedKey ? marketByKey.get(usedKey) : null;
+  let ref = own && own.n >= 4 ? own : broken && usedKey ? marketByKey.get(usedKey) : null;
+  // brak podanej pamięci: wyceń jak najtańszą wersję modelu (nie zawyża zarobku)
+  if (!ref && listing.model && !listing.storage && cheapestByModel) {
+    ref = cheapestByModel.get(listing.model + '|' + (broken ? 'used' : condOf(listing)));
+    if (ref) out.storageAssumed = ref.storage;
+  }
   const marketRef = ref && ref.n >= 4 ? ref : null;
   out.scam = assessScam(listing, marketRef && !broken ? marketRef.median : null);
   if (!isBase(listing)) return out;
@@ -301,9 +318,10 @@ function annotate(listing, ctx, s) {
     out.negC = sug.ctx ? Math.round(sug.ctx.c * 1000) / 1000 : 0;
   }
   const kindOk = kind === 'resell' || (s.showRepair && (kind === 'repair' || kind === 'faceid')) || (s.showParts && kind === 'parts');
-  out.deal = out.profit != null && out.profit >= s.minProfit && out.scam.level !== 'scam' && (out.marketN || out.partsN || 0) >= (kind === 'parts' ? 3 : 5) && kindOk;
+  out.minProfitNeeded = Math.round(Math.min(s.minProfit, Math.max(40, 0.2 * listing.price)));
+  out.deal = out.profit != null && out.profit >= out.minProfitNeeded && out.scam.level !== 'scam' && (out.marketN || out.partsN || 0) >= (kind === 'parts' ? 3 : 5) && kindOk;
   out.verdict = verdict(out, s);
   return out;
 }
 
-module.exports = { computeMarket, computeParts, computeDemand, annotate, groupKey, isEligible, MODEL_ORDER, quantile };
+module.exports = { computeCheapest, computeMarket, computeParts, computeDemand, annotate, groupKey, isEligible, MODEL_ORDER, quantile };

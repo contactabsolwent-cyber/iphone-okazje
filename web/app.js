@@ -258,7 +258,7 @@ function cardHtml(l) {
   const score = v != null && l.profit != null ? `<div class="score" style="--v:${v};--c:${scoreColor(v)}" title="Ocena asystenta"><span>${v}</span></div>` : '';
   let profit = '<div class="profit none">brak wyceny rynku</div>';
   if (l.profit != null) profit = `<div class="profit ${l.profit < 0 ? 'neg' : ''}">${sgn(l.profit)} <span class="mk">na czysto</span></div>`;
-  const meta = [short(l.model), st(l.storage), l.battery ? '🔋' + l.battery + '%' : '', ago(l.created)].filter(Boolean).join(' · ');
+  const meta = [short(l.model), l.storage ? st(l.storage) : l.storageAssumed ? '? GB' : '', l.battery ? '🔋' + l.battery + '%' : '', ago(l.created)].filter(Boolean).join(' · ');
   return `<article class="card src-${l.source} ${l.deal ? 'isdeal' : ''} ${l.viewed ? 'viewed' : ''}" data-id="${esc(l.id)}">
     <div class="ph" style="background-image:url('${esc(l.photo || '')}')">
       <div class="tl">${tl.slice(0, 3).join('')}</div>
@@ -443,7 +443,7 @@ function renderDetail() {
       </div>
       <div><h4 style="margin:0 0 8px;color:var(--muted);font-size:14px">🛡 Bezpieczeństwo</h4>${safe}</div>
       <div class="box"><h4>📋 Szczegóły</h4><div class="kv">
-        <div>Model</div><div>${esc(l.model || '—')} ${st(l.storage)} · ${l.cond === 'new' ? 'nowy' : 'używany'}${l.vintedStatus ? ' (' + esc(l.vintedStatus) + ')' : ''}</div>
+        <div>Model</div><div>${esc(l.model || '—')} ${l.storage ? st(l.storage) : l.storageAssumed ? `(pamięć nie podana — wyceniono jak ${st(l.storageAssumed)}, najtańszą wersję)` : ''} · ${l.cond === 'new' ? 'nowy' : 'używany'}${l.vintedStatus ? ' (' + esc(l.vintedStatus) + ')' : ''}</div>
         <div>Bateria</div><div>${l.battery ? l.battery + '%' : '—'}</div>
         ${l.damage?.label ? `<div>Uszkodzenia</div><div>${esc(l.damage.label)}</div>` : ''}
         <div>Popyt</div><div>${l.demand?.level ? { high: '🔥 wysoki', mid: 'średni', low: 'niski' }[l.demand.level] + (l.demand.sellDays ? ` · schodzi w ~${Math.round(l.demand.sellDays)} dni` : '') : 'zbieram dane'}</div>
@@ -1047,7 +1047,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
   setView(ui.view);
   renderAll(); // natychmiast z pamięci
   try {
-    const hello = await fetch('/api/hello').then((r) => r.json());
+    const hello = await api.get('/api/hello');
     if (hello.needPassword && !api.token) return showLogin();
   } catch {}
   connectEvents();

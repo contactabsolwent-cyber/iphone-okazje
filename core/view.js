@@ -1,5 +1,5 @@
 // Budowanie stanu dla interfejsu — wspólne dla serwera (Engine) i wersji statycznej w przeglądarce.
-const { computeMarket, computeParts, computeDemand, annotate, MODEL_ORDER } = require('./stats');
+const { computeMarket, computeParts, computeDemand, computeCheapest, annotate, MODEL_ORDER } = require('./stats');
 const { MODELS } = require('./parse');
 
 const DAY = 86400000;
@@ -13,6 +13,7 @@ function makeContext(all, snapshots) {
       marketByKey: new Map(market.map((m) => [m.key, m])),
       partsByModel: computeParts(all),
       demandByModel: computeDemand(all),
+      cheapestByModel: computeCheapest(market),
     },
   };
 }
