@@ -77,3 +77,26 @@ jobs:
 
       - id: deploy
         uses: actions/deploy-pages@v4
+
+  # Zapas na wypadek, gdy GitHub nie uruchamia harmonogramu (częste na nowych kontach):
+  # jeśli w ostatnich 40 min nie było przebiegu z harmonogramu, zleć kolejny skan za ~10 min.
+  chain:
+    needs: scan
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Zaplanuj następny skan
+        run: |
+          last=$(gh api "repos/$REPO/actions/workflows/scan.yml/runs?event=schedule&per_page=1" -q '.workflow_runs[0].created_at // ""')
+          if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 2400 ]; then
+            echo "Harmonogram GitHuba działa ($last) — zapas niepotrzebny"; exit 0
+          fi
+          sleep 600
+          gh workflow run scan.yml -R "$REPO"
+          echo "Zlecono kolejny skan"
